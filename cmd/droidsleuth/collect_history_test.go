@@ -152,6 +152,111 @@ func TestCollectHistoryOfflineHandoff(t *testing.T) {
 	}
 }
 
+func TestHistoryManagedHandoffMatchesCollectHistory(t *testing.T) {
+	dir := historyFixture(t, historyHeader+historyEntry(0, 42, 10123, "com.example.app", "2026-01-01 12:00:00.000", "fixture"))
+	t.Setenv("XDG_STATE_HOME", dir)
+	callsPath := filepath.Join(dir, "calls")
+	var legacyRows, legacyCalls []string
+	for _, command := range []string{"collect-history", "history"} {
+		var out bytes.Buffer
+		path := filepath.Join(dir, "explicit.db")
+		args := []string{command, "com.example.app"}
+		if command == "collect-history" {
+			args = []string{command, "--out", path, "com.example.app"}
+		}
+		if err := run(context.Background(), args, &out, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		calls, err := os.ReadFile(callsPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(callsPath); err != nil {
+			t.Fatal(err)
+		}
+		if command == "history" {
+			files, err := filepath.Glob(filepath.Join(dir, "droidsleuth", "*.db"))
+			if err != nil || len(files) != 1 {
+				t.Fatalf("managed recordings = %v, %v", files, err)
+			}
+			path = files[0]
+			if !strings.Contains(out.String(), "Stored 1 Android exit report(s). Process instance association is unproven.") ||
+				!strings.HasSuffix(out.String(), "  droidsleuth open "+shellRecordingPath(path)+"\n") {
+				t.Fatalf("unexpected history handoff: %s", &out)
+			}
+		}
+		meta, rows := watchRecords(t, path)
+		if meta.Schema != 2 || meta.Status != "complete" || meta.Package != "com.example.app" || len(rows) != 3 {
+			t.Fatalf("unexpected history recording: %+v, %v", meta, rows)
+		}
+		var facts []string
+		for _, row := range rows {
+			row.StartedUTC, row.EndedUTC = time.Time{}, time.Time{}
+			row.StartElapsedNS, row.EndElapsedNS = 0, 0
+			facts = append(facts, recordJSON(t, row))
+		}
+		if command == "collect-history" {
+			legacyRows, legacyCalls = facts, strings.Fields(string(calls))
+		} else if !slices.Equal(legacyRows, facts) || !slices.Equal(legacyCalls, strings.Fields(string(calls))) || len(legacyCalls) != 6 {
+			t.Fatalf("history differs from collect-history: calls=%q, rows=%v", calls, facts)
+		}
+	}
+}
+
+func TestHistoryExplicitHandoff(t *testing.T) {
+	for _, tc := range []struct {
+		name, raw, handoff string
+		wantErr            bool
+	}{
+		{"empty", historyHeader, "open", false},
+		{"denied", "Permission Denial", "replay", true},
+		{"malformed", historyHeader + "unexpected body\n", "replay", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := historyFixture(t, tc.raw)
+			path := filepath.Join(dir, "exit 'history'.db")
+			args := []string{"history", "--out", path, "com.example.app"}
+			var out bytes.Buffer
+			err := run(context.Background(), args, &out, io.Discard)
+			if (err != nil) != tc.wantErr ||
+				strings.Contains(out.String(), "No matching reports") == tc.wantErr ||
+				!strings.HasSuffix(out.String(), "  droidsleuth "+tc.handoff+" "+shellRecordingPath(path)+"\n") {
+				t.Fatalf("err=%v, output=%q", err, &out)
+			}
+			before := watchHash(t, path)
+			out.Reset()
+			if err := run(context.Background(), args, &out, io.Discard); err == nil || out.Len() != 0 || watchHash(t, path) != before {
+				t.Fatalf("existing file accepted or modified: %v, %q", err, &out)
+			}
+		})
+	}
+}
+
+func TestHistoryRejectsInvalidTargetsBeforeCreatingRecording(t *testing.T) {
+	dir := historyFixture(t, historyHeader)
+	t.Setenv("XDG_STATE_HOME", dir)
+	var out bytes.Buffer
+	for _, args := range [][]string{
+		{"history", "--resources", "com.example.app"},
+		{"history", "--out", "", "com.example.app"},
+		{"history", "invalid"},
+	} {
+		if err := run(context.Background(), args, &out, io.Discard); err == nil {
+			t.Fatalf("accepted %v", args)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "calls")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("invalid arguments invoked ADB")
+	}
+	t.Setenv("HISTORY_MISSING", "1")
+	if err := run(context.Background(), []string{"history", "com.example.app"}, &out, io.Discard); err == nil || out.Len() != 0 {
+		t.Fatalf("missing package returned %v, %q", err, &out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "droidsleuth")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("failed target probe created managed recording directory")
+	}
+}
+
 func TestCollectHistoryReadOutcomes(t *testing.T) {
 	entry := historyEntry(0, 42, 10123, "com.example.app", "2025-11-02 01:30:00.000", "fixture")
 	for _, tc := range []struct {
@@ -233,14 +338,22 @@ func TestCollectHistoryOutputAndTargetErrors(t *testing.T) {
 }
 
 func TestCollectHistoryCancellationFinalizes(t *testing.T) {
+	for _, command := range []string{"collect-history", "history"} {
+		t.Run(command, func(t *testing.T) { checkHistoryCancellation(t, command) })
+	}
+}
+
+func checkHistoryCancellation(t *testing.T, command string) {
+	t.Helper()
 	dir := historyFixture(t, historyHeader)
 	t.Setenv("HISTORY_BLOCK", "1")
 	path := filepath.Join(dir, "history.db")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	result := make(chan error, 1)
+	var out bytes.Buffer
 	go func() {
-		result <- run(ctx, []string{"collect-history", "--out", path, "com.example.app"}, io.Discard, io.Discard)
+		result <- run(ctx, []string{command, "--out", path, "com.example.app"}, &out, io.Discard)
 	}()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
@@ -261,6 +374,9 @@ func TestCollectHistoryCancellationFinalizes(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("cancelled capture did not exit")
+	}
+	if command == "history" && !strings.HasSuffix(out.String(), "  droidsleuth replay "+shellRecordingPath(path)+"\n") {
+		t.Fatalf("unexpected interrupted history handoff: %q", &out)
 	}
 	meta, rows := watchRecords(t, path)
 	if meta.Status != "interrupted" || len(rows) != 3 || rows[1].SourceStatus.ReadSucceeded || rows[2].Kind != "gap" {

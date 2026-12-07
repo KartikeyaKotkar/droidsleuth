@@ -27,6 +27,7 @@ func TestCommandHelp(t *testing.T) {
 		{[]string{"-h"}, "watch"},
 		{[]string{"devices", "--help"}, "devices"},
 		{[]string{"collect-history", "--help"}, "-out"},
+		{[]string{"history", "--help"}, "default: XDG state directory"},
 		{[]string{"watch", "-h"}, "-summary"},
 		{[]string{"capture", "--help"}, "-summary"},
 		{[]string{"open", "--help"}, "open FILE"},

@@ -16,9 +16,9 @@ app on an API 37 emulator and has been sanitized.* [Demo provenance](assets/READ
 ## Choose a workflow
 
 [Build from this checkout](#install-the-development-build-with-go) for the
-`capture` and `open` shortcuts. Connect an authorized Android device and run
-`droidsleuth devices`. Look for state `device`. Replace `com.example.app` with
-your installed app's application ID.
+`history`, `capture`, and `open` shortcuts. Connect an authorized Android
+device and run `droidsleuth devices`. Look for state `device`. Replace
+`com.example.app` with your installed app's application ID.
 If several devices are connected, add `--device SERIAL` before the package name.
 
 ### The incident already happened
@@ -27,11 +27,11 @@ If the app is still installed, retrieve the exit reports Android retained for
 the selected user.
 
 ```sh
-droidsleuth collect-history --out incident.db com.example.app
-droidsleuth open incident.db
+droidsleuth history com.example.app
 ```
 
-The recording contains Android's reported reasons and available timestamps.
+Copy the `open` command printed after collection. The recording contains
+Android's reported reasons and available timestamps.
 A successful empty read means Android returned no matching retained report. See
 [the usage guide](docs/usage.md#post-exit-collection) for source failures and
 partial results.
@@ -88,8 +88,6 @@ UID and writes schema 4.
 
 Download the [Linux amd64 archive][archive] and [SHA256SUMS][checksums] from
 the [published release][release] into the same directory.
-For the released binary, use `watch --summary` and `investigate --tui` in place
-of the development shortcuts.
 
 ```sh
 sha256sum -c SHA256SUMS
@@ -97,6 +95,15 @@ tar -xzf droidsleuth-v0.2.0-linux-amd64.tar.gz
 install -Dm755 droidsleuth-v0.2.0-linux-amd64/droidsleuth "$HOME/.local/bin/droidsleuth"
 export PATH="$HOME/.local/bin:$PATH"
 ```
+
+With the released binary, retrieve and open retained reports with:
+
+```sh
+droidsleuth collect-history --out incident.db com.example.app
+droidsleuth investigate --tui incident.db
+```
+
+For live recording on the released binary, use `watch --summary`.
 
 ### Install the development build with Go
 

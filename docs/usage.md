@@ -6,20 +6,26 @@ commands below use an installed `droidsleuth` binary on PATH.
 ## Choose a device and package
 
 `droidsleuth devices` lists ADB targets and their states. If multiple devices
-are attached, pass `--device SERIAL` to `capture`, `watch` or `collect-history`.
+are attached, pass `--device SERIAL` to `history`, `capture`, `watch`, or
+`collect-history`.
 These commands default to the current Android user. Use `--user ID` to select
 another installed copy of the package. For a debug build or product flavor,
 use the application ID of the installed variant. Flags precede positional arguments.
 
 ## Post-exit collection
 
-`collect-history --out FILE PACKAGE` requires an explicit, unused output path.
-It performs a package-scoped read of Android's retained exit reports. The
+`history PACKAGE` saves Android's retained exit reports and prints a copyable
+`open FILE` command. It saves to the managed directory used by `capture`.
+Use `--out FILE` to choose an unused path. On the v0.2.0 release, use
+`collect-history --out FILE PACKAGE` followed by `investigate --tui FILE`.
+
+Collection performs a package-scoped read of Android's retained exit reports. The
 recording has no live process samples, CPU/RSS context, or logcat stack
 excerpts. The Android reason and affected PID remain source claims.
 
-A denied, unsupported, or malformed read returns an error. If the command
-printed a saved path, inspect that file for any retained evidence and gaps.
+A denied, unsupported, or malformed read returns an error. If `history`
+created a recording before failing, it prints a `replay FILE` command for
+inspecting any committed evidence and gaps.
 Package removal, UID changes, and retention limits can restrict history.
 When the wall time cannot be converted, the raw time is retained and the
 occurrence instant remains unknown. The zone sampled at retrieval may differ
@@ -101,7 +107,7 @@ use `--timeline`. The TUI verifies evidence references against their stored
 rows and displays captured truncation. Quit and reopen the TUI if the file changes.
 
 Replay JSON emits a metadata object followed by stored observations.
-`collect-history` and plain `watch` write schema 2. `watch --resources` writes
+`history`, `collect-history`, and plain `watch` write schema 2. `watch --resources` writes
 schema 3. All current readers support schemas 1–3. Development builds with
 private-worker support also read schema 4. Timeline mode and `--last`
 require a finalized recording.

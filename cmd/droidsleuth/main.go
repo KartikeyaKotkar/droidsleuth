@@ -29,11 +29,12 @@ func main() {
 
 func run(ctx context.Context, args []string, out, diagnostic io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: droidsleuth capture [flags] PACKAGE | open FILE | devices | watch [flags] PACKAGE | collect-history --out FILE PACKAGE | replay [--json] FILE | investigate [--json] [--timeline | --tui] (FILE | --last)")
+		return errors.New("usage: droidsleuth history [flags] PACKAGE | capture [flags] PACKAGE | open FILE | devices | watch [flags] PACKAGE | collect-history --out FILE PACKAGE | replay [--json] FILE | investigate [--json] [--timeline | --tui] (FILE | --last)")
 	}
 	if len(args) == 1 && isHelpFlag(args[0]) {
 		_, err := fmt.Fprintln(out, `Usage: droidsleuth COMMAND [flags]
 
+  history PACKAGE                    Save retained exit reports and show how to open them.
   capture PACKAGE                    Record a reproduction and show how to open it.
   open FILE                          Browse incidents and evidence offline.
   devices                            List ADB devices and authorization states.
@@ -70,7 +71,7 @@ Run droidsleuth COMMAND --help for flags. Put flags before PACKAGE or FILE.`)
 		return runCapture(ctx, flags, args[1:], out, diagnostic)
 	case "open":
 		return runOpen(ctx, flags, args[1:], out)
-	case "collect-history":
+	case "history", "collect-history":
 		return runCollectHistory(ctx, flags, args[1:], out)
 	case "investigate":
 		return runInvestigate(ctx, flags, args[1:], out, diagnostic)
