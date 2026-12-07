@@ -20,7 +20,7 @@ if [[ -n $(git -C "$repo" status --porcelain) ]]; then
 fi
 revision=$(git -C "$repo" rev-parse HEAD)
 epoch=$(git -C "$repo" show -s --format=%ct "$revision")
-version=v0.2.0
+version=v0.3.0-rc1
 name="droidsleuth-$version-linux-amd64"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT

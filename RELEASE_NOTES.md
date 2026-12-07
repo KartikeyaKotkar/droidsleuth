@@ -1,61 +1,56 @@
-# DroidSleuth v0.2.0
+# DroidSleuth v0.3.0-rc1
 
-Use `collect-history` after an app has already exited. It saves available
-Android exit reports to a new schema-2 recording for offline investigation.
-The package must still be installed for the selected Android user.
-
-```sh
-droidsleuth collect-history --out incident.db com.example.app
-droidsleuth investigate --timeline incident.db
-droidsleuth investigate --tui incident.db
-```
-
-Missing or ambiguous device timezone data and unrepresentable dates leave
-the occurrence instant unknown. The recording preserves Android's raw time
-string. Unsupported or malformed history is reported as incomplete coverage.
-Android's reported reason and PID remain source claims with unproven
-historical process-instance attribution.
-
-## Install
-
-Download `droidsleuth-v0.2.0-linux-amd64.tar.gz` and `SHA256SUMS` together.
+Investigate a package-private worker exit while the app's main process stays
+alive. Private mode records the main process and workers such as
+`com.example.app:remote` under the selected user's exclusive package UID.
 
 ```sh
-sha256sum -c SHA256SUMS
-tar -xzf droidsleuth-v0.2.0-linux-amd64.tar.gz
-install -Dm755 droidsleuth-v0.2.0-linux-amd64/droidsleuth "$HOME/.local/bin/droidsleuth"
+droidsleuth watch --processes private --summary --out workers.db com.example.app
+droidsleuth investigate --tui workers.db
 ```
 
-The archive includes its commit, Go 1.23.12 build information, and dependency
-notices. To build from source, run `go build -o droidsleuth ./cmd/droidsleuth`
-with Go 1.23 or later.
+The timeline identifies each observed worker instance and shows the main
+process identities at the worker's last-presence and first-absence snapshots.
+An observed disappearance leaves its cause unknown. Android crash and
+exit-history reports remain separate evidence with unproven instance
+association.
 
-## Tested scope
+## Recording compatibility
 
-- Linux amd64. Collection uses Android SDK Platform-Tools and an authorized
-  device running Android 11/API 30 or later with accessible diagnostic sources.
-- The v0.2.0 post-exit workflow passed on API 30 AOSP and API 37 Google Play
-  x86-64 emulators. Earlier validation covered API 33, 35, and 36 emulators
-  and one historical API 37 phone. This gate had no physical phone.
-- Offline replay and investigation read schemas 1–3. Plain `watch` and
-  `collect-history` write schema 2. `watch --resources` writes schema 3.
-  Replay, text/JSON investigation, and the TUI were verified with ADB absent.
+Private mode writes schema 4. This candidate replays and investigates schemas
+1–4. Use this candidate or a compatible reader to open schema 4. Plain
+`watch` and `collect-history` write schema 2, and `watch --resources` writes
+schema 3. CPU and RSS are available in main-process mode.
 
-## Known limitations
+## Tested scope and limits
 
-- Retained history can expire or arrive late. Package removal and UID changes
-  can make earlier reports unavailable. OEM formats and permissions vary.
-  DroidSleuth reads the timezone at retrieval. It may differ from the
-  historical timezone.
-- Finite buffers and bounded filtered logcat reads can miss reports. The
-  API 37 PID-first `am_crash` event format remains unsupported. Earlier
-  release testing recorded repeated diagnostic gaps for that format. Exit
-  history may supply independent evidence when Android retains it.
-- Process disappearance alone leaves the cause unknown. Lifecycle tracking
-  covers the main process. Secondary, custom-named, and isolated processes
-  are outside its scope.
-- Recordings and exports can contain sensitive identifiers, timings, and
-  selected app diagnostics. Review them before sharing.
+- Linux amd64 with Go 1.23.12. Live private-worker capture passed on Android
+  API 30 AOSP and API 37 Google Play x86-64 emulators. Physical-device and OEM
+  validation for private mode remain deferred.
+- Private mode tracks up to 16 concurrent instances. Shared-UID packages,
+  isolated services, and globally named processes fall outside its scope.
+  An unverifiable UID mapping or an incomplete process read creates a gap
+  during capture.
+- Snapshots can miss short-lived processes. Finite diagnostic buffers,
+  retained-history limits, permissions, and Android format differences can
+  leave evidence unavailable. The API 37 PID-first `am_crash` event format
+  remains unsupported.
+- Recordings and exports may contain sensitive identifiers and app
+  diagnostics. Review them before sharing.
 
-See the README for workflows and troubleshooting and IMPLEMENTATION.md in the
-repository for validation evidence and measurements.
+## Install on Linux amd64
+
+Place the candidate archive and `SHA256SUMS` in the same directory.
+
+```sh
+sha256sum -c SHA256SUMS &&
+tar -xzf droidsleuth-v0.3.0-rc1-linux-amd64.tar.gz &&
+install -Dm755 droidsleuth-v0.3.0-rc1-linux-amd64/droidsleuth "$HOME/.local/bin/droidsleuth"
+```
+
+Add `$HOME/.local/bin` to PATH or invoke the binary by its full path. Live
+collection requires Android SDK Platform-Tools and an authorized device.
+Replay, timeline investigation, and the TUI work offline.
+
+The archive includes `BUILD_INFO`, the MIT license, and third-party notices.
+[Usage and validation record](https://github.com/KartikeyaKotkar/droidsleuth/blob/main/IMPLEMENTATION.md#v03-package-private-worker-investigation)
