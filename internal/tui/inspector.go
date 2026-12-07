@@ -115,8 +115,10 @@ func (m *model) reflowInspector() {
 	for _, line := range lines {
 		m.inspector = append(m.inspector, strings.Split(ansi.Hardwrap(escape(line), m.columns(), true), "\n")...)
 	}
-	m.scroll = min(m.scroll, max(0, len(m.inspector)-1))
+	m.scroll = min(m.scroll, m.inspectorLastPage())
 }
+
+func (m *model) inspectorLastPage() int { return max(0, len(m.inspector)-m.page()) }
 
 func observationLines(d *investigate.IncidentDetail, row *investigate.TimelineObservation, schema int) []string {
 	lines := []string{

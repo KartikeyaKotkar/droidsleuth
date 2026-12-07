@@ -71,6 +71,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if widthChanged || m.inspector == nil {
 				m.reflowInspector()
 			}
+			m.scroll = min(m.scroll, m.inspectorLastPage())
 		}
 	case result:
 		return m, m.accept(msg)
@@ -125,7 +126,7 @@ func (m *model) key(key tea.KeyMsg) tea.Cmd {
 		if k == "esc" || k == "?" {
 			m.help = false
 		} else {
-			m.helpScroll = move(k, m.helpScroll, len(helpLines), m.page())
+			m.helpScroll = move(k, m.helpScroll, max(1, len(helpLines)-m.page()+1), m.page())
 		}
 		return nil
 	}
@@ -164,7 +165,7 @@ func (m *model) key(key tea.KeyMsg) tea.Cmd {
 		if k == "e" {
 			m.openReferences()
 		} else {
-			m.scroll = move(k, m.scroll, len(m.inspector), m.page())
+			m.scroll = move(k, m.scroll, m.inspectorLastPage()+1, m.page())
 		}
 	case referencesScreen:
 		if k == "enter" {
@@ -177,7 +178,7 @@ func (m *model) key(key tea.KeyMsg) tea.Cmd {
 		if k == "r" && m.err != nil {
 			return m.request(request{ref: m.refs[m.refsCursor.selected]})
 		}
-		m.scroll = move(k, m.scroll, len(m.inspector), m.page())
+		m.scroll = move(k, m.scroll, m.inspectorLastPage()+1, m.page())
 	}
 	return nil
 }
@@ -347,6 +348,10 @@ func move(key string, selected, length, page int) int {
 		selected -= page
 	case "pgdown":
 		selected += page
+	case "home":
+		selected = 0
+	case "end":
+		selected = length - 1
 	}
 	return min(max(0, length-1), max(0, selected))
 }

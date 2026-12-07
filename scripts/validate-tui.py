@@ -100,11 +100,16 @@ def main():
 
     if args.open:
         with Terminal(binary, [recording], env, command=("open",)) as terminal:
-            terminal.expect("· schema ")
+            terminal.expect("Selected incident")
             terminal.send(b"g")
             terminal.expect("Open incident by ID")
             terminal.send(incident.encode() + b"\r")
-            terminal.expect("association unproven")
+            terminal.expect("Selected observation")
+            terminal.size(16, 80)
+            compact = terminal.expect("Host window:")
+            assert b"Selected observation" not in compact
+            terminal.size(28, 110)
+            terminal.expect("Selected observation")
             terminal.send(b"e")
             terminal.expect(ref_label)
             terminal.send(b"\r")

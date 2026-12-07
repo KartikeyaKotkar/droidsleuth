@@ -96,6 +96,7 @@ recording in the managed directory. Use the explicit path for custom files.
 | TUI key | Action |
 | --- | --- |
 | Arrow keys, `j`/`k`, Page Up/Down | Move or page through a view |
+| Home / End | Jump to the start or end of a list or inspector |
 | Enter / Esc | Open selection / go back |
 | `g` | Open by incident ID, including IDs beyond the index cap |
 | `e` / `w` | Inspect evidence references / cycle context windows |
@@ -105,6 +106,9 @@ recording in the managed directory. Use the explicit path for custom files.
 Use a terminal with at least 40 columns and 10 rows. For redirected output,
 use `--timeline`. The TUI verifies evidence references against their stored
 rows and displays captured truncation. Quit and reopen the TUI if the file changes.
+At 108 columns and 14 rows or larger, the incident index and timeline show a
+preview of the selection. The timeline preview counts only recorded gap rows
+in the loaded window. Press Enter for the full observation.
 
 Replay JSON emits a metadata object followed by stored observations.
 `history`, `collect-history`, and plain `watch` write schema 2. `watch --resources` writes

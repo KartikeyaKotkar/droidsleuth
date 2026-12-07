@@ -2150,3 +2150,37 @@ ownership, lifecycle, evidence, compatibility and performance gates on
 both tested emulator images. Physical-device and OEM validation remain
 deferred. Diagnostic availability depends on Android's retained sources
 and their read limits.
+
+## Responsive offline TUI
+
+At 108 columns and 14 rows or larger, the incident index and timeline show
+a preview beside the selected row. The incident preview shows the process,
+PID, host collection bounds, and either an unproven report association or an
+unknown termination cause. The timeline preview shows the selected source,
+host bounds, and recorded gap rows in the loaded window. A zero gap count
+describes the loaded observations. Some source losses can remain silent.
+CPU and RSS availability are shown independently when a resource
+observation is present.
+
+Smaller terminals use a single column, with a resize notice below 40 columns
+or 10 rows. The textual selection marker and gap labels remain visible
+without color. Home and End jump to the start or end of a list or inspector.
+The inspector footer shows the visible display-line range after wrapping.
+Evidence headers continue to identify the original recorded line range.
+
+The preview uses the existing bounded investigation results. Collection,
+recording formats, evidence resolution, and CLI text and JSON output were
+unchanged. All stored strings still pass through terminal-control escaping.
+
+Verification used Go 1.23.12 on Linux. Module verification, tests, race
+tests, and vet passed. Model tests exercise compact and wide layouts,
+terminal size limits, selection retention, gap and resource previews,
+control-character escaping, and inspector paging. With ADB off PATH, Linux
+PTY tests on retained schema-2 and schema-4 emulator recordings exercised
+the `open` shortcut, resizing, evidence navigation, and terminal
+restoration. The recording hashes remained stable. The schema-2 PTY run
+also passed with color disabled and forced. These checks cover the offline
+interface using existing recordings. No new Android collection was run.
+
+The [README demo](assets/README.md) shows four frames from an actual offline
+session against sanitized API 37 emulator evidence.

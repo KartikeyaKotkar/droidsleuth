@@ -7,11 +7,11 @@ has. If you can reproduce the problem, record the main process, crash and ANR
 reports, and optional CPU/RSS together. Open one local SQLite file offline
 to see what was observed, read the supporting lines, and find gaps in coverage.
 
-![Terminal recording showing the incident index, timeline, and stored evidence for a disposable app](assets/incident-demo.gif)
+![DroidSleuth TUI showing the incident preview, timeline coverage gap, and stored Android report](assets/incident-demo.gif)
 
-*Development build (`main`). Follow one real Android exit report from the
-incident index to its stored source lines. The recording comes from a disposable
-app on an API 37 emulator and has been sanitized.* [Demo provenance](assets/README.md)
+*Follow a retained Android exit report through the new TUI, from the incident
+preview to the stored source lines. Captured offline from a sanitized API 37
+emulator recording.* [Demo provenance](assets/README.md)
 
 ## Choose a workflow
 
@@ -130,8 +130,9 @@ droidsleuth investigate --timeline --json repro.db
 droidsleuth replay --json repro.db
 ```
 
-In the TUI, use **↑/↓** or **j/k** to move, **Enter** to open, **e** to show
-evidence references, and **Esc** to go back. Use **g** to open an incident by ID,
+On wide terminals, preview the selected incident or observation beside the
+list. Use **↑/↓** or **j/k** to move, **Enter** for details, **e** for evidence
+references, and **Esc** to go back. Use **g** to open an incident by ID,
 **w** to change the context window, **?** for help, and **q** to quit.
 The terminal needs at least 40 columns by 10 rows. See the
 [usage guide](docs/usage.md#offline-investigation) for incident IDs and
