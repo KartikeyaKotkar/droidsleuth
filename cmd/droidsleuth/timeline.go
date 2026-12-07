@@ -20,11 +20,15 @@ func runInvestigate(ctx context.Context, flags *flag.FlagSet, args []string, out
 	last := flags.Bool("last", false, "use the newest finalized managed recording")
 	interactive := flags.Bool("tui", false, "open an interactive incident timeline in a terminal")
 	timeline := flags.Bool("timeline", false, "list incident anchors in a finalized recording")
+	markdown := flags.Bool("report", false, "write a shareable Markdown summary for one incident")
 	incident := flags.String("incident", "", "inspect a timeline anchor by ID")
 	before := flags.Duration("before", investigate.DefaultContext, "context before the anchor (0..5m)")
 	after := flags.Duration("after", investigate.DefaultContext, "context after the anchor (0..5m)")
 	if err := flags.Parse(args); err != nil {
 		return err
+	}
+	if *markdown && (*last || *timeline || *interactive || *asJSON || flags.NArg() != 1 || *incident == "") {
+		return errors.New("usage: droidsleuth investigate --report --incident ID FILE")
 	}
 	if (*last && flags.NArg() != 0) || (!*last && flags.NArg() != 1) {
 		return errors.New("usage: droidsleuth investigate [--json] [--timeline | --tui] [--incident ID [--before D --after D]] (FILE | --last)")
@@ -44,7 +48,10 @@ func runInvestigate(ctx context.Context, flags *flag.FlagSet, args []string, out
 			contextSet = true
 		}
 	})
-	if incidentSet && !*timeline {
+	if *markdown && contextSet {
+		return errors.New("--report uses a fixed context window and disallows --before and --after")
+	}
+	if incidentSet && !*timeline && !*markdown {
 		return errors.New("--incident requires --timeline")
 	}
 	if contextSet && !incidentSet {
@@ -89,6 +96,13 @@ func runInvestigate(ctx context.Context, flags *flag.FlagSet, args []string, out
 	}
 	if *interactive {
 		return tui.Run(ctx, os.Stdin, out, path, id, *before, *after)
+	}
+	if *markdown {
+		report, err := investigate.Timeline(ctx, path, id, investigate.DefaultContext, investigate.DefaultContext)
+		if err != nil {
+			return err
+		}
+		return printIncidentReport(out, report.Incident)
 	}
 	if *timeline {
 		report, err := investigate.Timeline(ctx, path, id, *before, *after)

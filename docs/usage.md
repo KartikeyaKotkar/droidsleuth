@@ -106,6 +106,21 @@ Multithreaded workloads can exceed 100%. Rates stop across snapshot gaps,
 identity changes, counter resets, or ambiguous timing. RSS is approximate
 and can include shared pages. Either metric can be unavailable independently.
 
+### Share an incident summary
+
+List incident IDs and choose one to summarize.
+
+```sh
+droidsleuth investigate --timeline session.db
+droidsleuth investigate --report --incident L42.0 session.db > incident.md
+```
+
+Use an ID from your recording. The report uses 30 seconds of context on each
+side and shows observed facts, Android's source claims, and coverage gaps.
+It omits package and process names, raw logs and errors, device and process
+identifiers, absolute timestamps, and recording paths. Observation and line
+numbers refer to the original recording. Review the summary before sharing.
+
 ## Troubleshooting
 
 - **No device listed.** Run `adb devices -l`. For USB, check the data cable
