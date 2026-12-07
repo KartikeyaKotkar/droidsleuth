@@ -139,6 +139,24 @@ context windows.
 - Recordings and exports may contain device serials and app diagnostics.
   Review and sanitize them before sharing.
 
+## Use with coding agents
+
+Copy the portable [DroidSleuth skill](skills/droidsleuth/SKILL.md) into the
+project you want to investigate. Use the path for your client.
+
+| Client | Path from the project root |
+| --- | --- |
+| [Codex](https://developers.openai.com/codex/skills) | `.agents/skills/droidsleuth/SKILL.md` |
+| [Claude Code](https://docs.anthropic.com/en/docs/claude-code/skills) | `.claude/skills/droidsleuth/SKILL.md` |
+| [Google Antigravity](https://antigravity.google/docs/skills/) | `.agents/skills/droidsleuth/SKILL.md` |
+| [OpenCode](https://opencode.ai/docs/skills/) | `.opencode/skills/droidsleuth/SKILL.md` |
+
+Make `droidsleuth` available on the agent's PATH. The development build from
+`@main` supports Markdown export. Ask the agent to use the `droidsleuth` skill
+and give it a recording path or an Android package.
+
+> Use DroidSleuth to investigate `session.db` and draft a shareable incident summary.
+
 ## Documentation and contributions
 
 - [Usage guide](docs/usage.md) for capture options, offline analysis, and troubleshooting
