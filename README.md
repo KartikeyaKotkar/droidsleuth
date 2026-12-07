@@ -15,9 +15,10 @@ app on an API 37 emulator and has been sanitized.* [Demo provenance](assets/READ
 
 ## Choose a workflow
 
-[Install v0.2.0](#install-v020), connect an authorized Android device, and run
-`droidsleuth devices`. Look for state `device`. Replace `com.example.app`
-below with your installed app's application ID and use a fresh output filename.
+[Build from this checkout](#install-the-development-build-with-go) for the
+`capture` and `open` shortcuts. Connect an authorized Android device and run
+`droidsleuth devices`. Look for state `device`. Replace `com.example.app` with
+your installed app's application ID.
 If several devices are connected, add `--device SERIAL` before the package name.
 
 ### The incident already happened
@@ -27,7 +28,7 @@ the selected user.
 
 ```sh
 droidsleuth collect-history --out incident.db com.example.app
-droidsleuth investigate --tui incident.db
+droidsleuth open incident.db
 ```
 
 The recording contains Android's reported reasons and available timestamps.
@@ -38,22 +39,22 @@ partial results.
 ### You can reproduce the incident
 
 ```sh
-droidsleuth watch --summary --out repro.db com.example.app
+droidsleuth capture com.example.app
 ```
 
 Wait for **Capture ready**, reproduce the problem, then press **Ctrl+C** to
-finalize. The summary prints the recorded incident IDs and commands for the
-exact file. Add `--resources` before the package name to include CPU and RSS,
-or `--duration 30s` for a timed recording.
+finalize. Copy the `open` command from the summary. It already contains the
+recording path. To choose the file yourself:
 
 ```sh
-droidsleuth investigate --tui repro.db
+droidsleuth capture --out repro.db com.example.app
+droidsleuth open repro.db
 ```
 
-The development build can also record package-private workers such as
-`com.example.app:remote`. Use
-`droidsleuth watch --processes private --summary --out workers.db com.example.app`.
-This mode requires an exclusive package UID and writes schema 4.
+Add `--resources` before the package name for main-process CPU/RSS or
+`--duration 30s` for a timed capture. Use `--processes private` to record workers
+such as `com.example.app:remote`. Private mode requires an exclusive package
+UID and writes schema 4.
 [Private process scope and compatibility](docs/usage.md#private-worker-tracking)
 
 ## What you can inspect
@@ -87,6 +88,8 @@ This mode requires an exclusive package UID and writes schema 4.
 
 Download the [Linux amd64 archive][archive] and [SHA256SUMS][checksums] from
 the [published release][release] into the same directory.
+For the released binary, use `watch --summary` and `investigate --tui` in place
+of the development shortcuts.
 
 ```sh
 sha256sum -c SHA256SUMS
@@ -108,6 +111,9 @@ Go installs the binary into `GOBIN` if set, or the first `GOPATH` entry's
 development and includes the TUI shown above. For a pinned install, use the
 checksummed release archive. The tagged v0.2.0 source predates the GitHub
 module path.
+
+From a local checkout, build with `go build -o droidsleuth ./cmd/droidsleuth`
+and run the examples with `./droidsleuth`.
 
 ## Investigate from the terminal
 

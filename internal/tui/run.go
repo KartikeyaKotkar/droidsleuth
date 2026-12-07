@@ -19,17 +19,19 @@ import (
 	"github.com/charmbracelet/x/term"
 )
 
+var ErrTerminalRequired = errors.New("--tui requires terminal input and output; use investigate --timeline for text output")
+
 // Run opens a finalized recording in an interactive terminal.
 func Run(ctx context.Context, input *os.File, output io.Writer, path string, id *investigate.IncidentID, before, after time.Duration) (runErr error) {
+	out, ok := output.(*os.File)
+	if !ok || input == nil || !term.IsTerminal(input.Fd()) || !term.IsTerminal(out.Fd()) {
+		return ErrTerminalRequired
+	}
 	defer func() {
 		if runErr != nil {
 			runErr = errors.New(escape(runErr.Error()))
 		}
 	}()
-	out, ok := output.(*os.File)
-	if !ok || input == nil || !term.IsTerminal(input.Fd()) || !term.IsTerminal(out.Fd()) {
-		return errors.New("--tui requires terminal input and output; use investigate --timeline for text output")
-	}
 	info, err := openRecording(path)
 	if err != nil {
 		return err

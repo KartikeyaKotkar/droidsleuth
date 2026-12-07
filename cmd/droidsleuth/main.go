@@ -29,11 +29,13 @@ func main() {
 
 func run(ctx context.Context, args []string, out, diagnostic io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: droidsleuth devices | watch [flags] PACKAGE | collect-history --out FILE PACKAGE | replay [--json] FILE | investigate [--json] [--timeline | --tui] (FILE | --last)")
+		return errors.New("usage: droidsleuth capture [flags] PACKAGE | open FILE | devices | watch [flags] PACKAGE | collect-history --out FILE PACKAGE | replay [--json] FILE | investigate [--json] [--timeline | --tui] (FILE | --last)")
 	}
 	if len(args) == 1 && isHelpFlag(args[0]) {
 		_, err := fmt.Fprintln(out, `Usage: droidsleuth COMMAND [flags]
 
+  capture PACKAGE                    Record a reproduction and show how to open it.
+  open FILE                          Browse incidents and evidence offline.
   devices                            List ADB devices and authorization states.
   collect-history --out FILE PACKAGE Save Android's retained exit reports.
   watch [flags] PACKAGE              Record a reproduction. Use --summary for incident IDs.
@@ -64,68 +66,10 @@ Run droidsleuth COMMAND --help for flags. Put flags before PACKAGE or FILE.`)
 			return err
 		}
 		return json.NewEncoder(out).Encode(devices)
-	case "watch":
-		serial := flags.String("device", "", "ADB serial (required when several devices are connected)")
-		user := flags.Int("user", -1, "Android user ID (default: current user)")
-		path := flags.String("out", "", "new recording file (default: XDG state directory)")
-		duration := flags.Duration("duration", 0, "stop after this duration (default: until interrupted)")
-		resources := flags.Bool("resources", false, "record main-process CPU counters and RSS (schema 3)")
-		summary := flags.Bool("summary", false, "show incident anchors after finalizing the recording")
-		processes := flags.String("processes", "main", "process scope: main or private (schema 4, without resources)")
-		if err := flags.Parse(args[1:]); err != nil {
-			return err
-		}
-		if flags.NArg() != 1 || !capture.ValidPackage(flags.Arg(0)) || *user < -1 || *duration < 0 {
-			return errors.New("usage: droidsleuth watch [--device SERIAL] [--user ID] [--out FILE] [--duration 10s] [--resources] [--summary] PACKAGE; flags precede PACKAGE")
-		}
-		private := *processes == "private"
-		if !private && *processes != "main" {
-			return errors.New("--processes must be main or private")
-		}
-		if private && *resources {
-			return errors.New("--resources requires main-process tracking; omit --processes private")
-		}
-		meta, err := probeTarget(ctx, &client, *serial, flags.Arg(0), *user)
-		if err != nil {
-			return err
-		}
-		// Verify the mandatory data sources before creating a recording.
-		if err := capture.CheckSnapshot(ctx, client, meta, private); err != nil {
-			return fmt.Errorf("snapshot capability probe: %w", err)
-		}
-		if *path == "" {
-			*path, err = defaultPath()
-			if err != nil {
-				return err
-			}
-		}
-		options := capture.Options{Path: *path, Evidence: true, Resources: *resources, Private: private, Visit: func(r session.Record) error { return printRecord(out, r, private) }}
-		if *summary {
-			abs, err := filepath.Abs(*path)
-			if err != nil {
-				return err
-			}
-			options.Path = abs
-			options.Visit = announceCaptureReady(diagnostic)
-			if _, err := fmt.Fprintf(diagnostic, "Starting capture for %q on %q to %q\n", meta.Package, meta.Serial, abs); err != nil {
-				return err
-			}
-		} else if _, err := fmt.Fprintf(diagnostic, "Recording %s %s on %s to %s\n", processLabel(private), meta.Package, meta.Serial, *path); err != nil {
-			return err
-		}
-		captureCtx := ctx
-		if *duration > 0 {
-			var cancel context.CancelFunc
-			captureCtx, cancel = context.WithTimeout(ctx, *duration)
-			defer cancel()
-		}
-		if err := capture.Run(captureCtx, client, meta, options); err != nil || !*summary {
-			return err
-		}
-		if err := printWatchSummary(ctx, out, options.Path, watchSummaryTimeout); err != nil {
-			return fmt.Errorf("recording finalized at %q; summary failed: %w", options.Path, err)
-		}
-		return nil
+	case "capture", "watch":
+		return runCapture(ctx, flags, args[1:], out, diagnostic)
+	case "open":
+		return runOpen(ctx, flags, args[1:], out)
 	case "collect-history":
 		return runCollectHistory(ctx, flags, args[1:], out)
 	case "investigate":

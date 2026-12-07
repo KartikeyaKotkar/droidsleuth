@@ -15,6 +15,24 @@ import (
 	"github.com/KartikeyaKotkar/droidsleuth/internal/tui"
 )
 
+func runOpen(ctx context.Context, flags *flag.FlagSet, args []string, out io.Writer) error {
+	if len(args) == 1 && isHelpFlag(args[0]) {
+		_, err := fmt.Fprintln(out, "Usage: droidsleuth open FILE\nBrowse incidents and evidence in a finalized recording.")
+		return err
+	}
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 1 || flags.Arg(0) == "" {
+		return errors.New("usage: droidsleuth open FILE")
+	}
+	err := tui.Run(ctx, os.Stdin, out, flags.Arg(0), nil, investigate.DefaultContext, investigate.DefaultContext)
+	if errors.Is(err, tui.ErrTerminalRequired) {
+		return errors.New("open requires terminal input and output; use investigate --timeline FILE for text output")
+	}
+	return err
+}
+
 func runInvestigate(ctx context.Context, flags *flag.FlagSet, args []string, out, diagnostic io.Writer) error {
 	asJSON := flags.Bool("json", false, "emit versioned investigation JSON")
 	last := flags.Bool("last", false, "use the newest finalized managed recording")

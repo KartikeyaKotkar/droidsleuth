@@ -10,6 +10,7 @@ import pathlib
 import pty
 import select
 import signal
+import sqlite3
 import struct
 import subprocess
 import tempfile
@@ -18,12 +19,12 @@ import time
 
 
 class Terminal:
-    def __init__(self, executable, arguments, env):
+    def __init__(self, executable, arguments, env, command=("investigate", "--tui")):
         self.master, self.slave = pty.openpty()
         self.size(28, 110)
         self.original = termios.tcgetattr(self.slave)
         self.child = subprocess.Popen(
-            [executable, "investigate", "--tui", *arguments],
+            [executable, *command, *arguments],
             stdin=self.slave,
             stdout=self.slave,
             stderr=self.slave,
@@ -79,6 +80,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=pathlib.Path)
     parser.add_argument("recording", type=pathlib.Path, help="finalized recording with a diagnostic anchor")
+    parser.add_argument("--open", action="store_true", help="also exercise the open shortcut")
     args = parser.parse_args()
     binary = args.binary.resolve()
     recording = args.recording.resolve()
@@ -95,6 +97,20 @@ def main():
     assert detail == subprocess.check_output([*cli, *detail_args], env=env)
     reference = json.loads(detail)["incident"]["report"]["reference"]
     ref_label = f"Observation #{reference['sequence']} · lines {reference['first_line']}–{reference['last_line']}"
+
+    if args.open:
+        with Terminal(binary, [recording], env, command=("open",)) as terminal:
+            terminal.expect("· schema ")
+            terminal.send(b"g")
+            terminal.expect("Open incident by ID")
+            terminal.send(incident.encode() + b"\r")
+            terminal.expect("association unproven")
+            terminal.send(b"e")
+            terminal.expect(ref_label)
+            terminal.send(b"\r")
+            terminal.expect("Line numbers refer to the recorded source.")
+            terminal.send(b"q")
+            terminal.restored()
 
     with Terminal(binary, [recording], env) as terminal:
         terminal.expect("· schema ")
@@ -164,6 +180,18 @@ def main():
         corrupt.write_bytes(b"not a recording")
         with Terminal(binary, ["--incident", incident, corrupt], env) as terminal:
             terminal.restored(status=1)
+        if args.open:
+            with Terminal(binary, [directory / "missing.db"], env, command=("open",)) as terminal:
+                terminal.expect("open recording")
+                assert terminal.child.wait(timeout=5) == 1
+                assert termios.tcgetattr(terminal.slave) == terminal.original
+            with sqlite3.connect(managed) as db:
+                payload, = db.execute("SELECT payload FROM metadata").fetchone()
+                meta = json.loads(payload)
+                meta["status"] = "recording"
+                db.execute("UPDATE metadata SET payload=?", (json.dumps(meta),))
+            with Terminal(binary, [managed], env, command=("open",)) as terminal:
+                terminal.restored(status=1)
 
     assert fingerprint(recording) == initial, "input recording changed"
     print(f"Linux PTY interaction and restoration passed for {recording.name}")

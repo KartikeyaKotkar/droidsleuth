@@ -98,12 +98,19 @@ func watchRecords(t *testing.T, path string) (session.Metadata, []session.Record
 
 func TestWatchSummaryCompletionAndLegacyParity(t *testing.T) {
 	var legacyRecords, legacyTrace []string
-	for _, summary := range []bool{false, true} {
+	for _, tc := range []struct {
+		command string
+		summary bool
+	}{
+		{"watch", false},
+		{"watch", true},
+		{"capture", true},
+	} {
 		root := watchFixture(t)
-		path := filepath.Join(root, "recording.db")
+		path := filepath.Join(root, "recording 'with spaces'.db")
 		var out, diagnostic bytes.Buffer
-		args := []string{"watch", "--duration", "1800ms", "--out", path}
-		if summary {
+		args := []string{tc.command, "--duration", "1800ms", "--out", path}
+		if tc.command == "watch" && tc.summary {
 			args = append(args, "--summary")
 		}
 		if err := run(context.Background(), append(args, "com.example.app"), &out, &diagnostic); err != nil {
@@ -133,7 +140,7 @@ func TestWatchSummaryCompletionAndLegacyParity(t *testing.T) {
 		}
 		trace := strings.Fields(string(body))
 		slices.Sort(trace)
-		if !summary {
+		if !tc.summary {
 			legacyTrace, legacyRecords = trace, facts
 			if !strings.Contains(out.String(), "snapshot: 1 main process(es)") || !strings.Contains(out.String(), "no_longer_observed") || strings.Contains(diagnostic.String(), "Capture ready") {
 				t.Fatalf("legacy output changed: %q, %q", out.String(), diagnostic.String())
@@ -143,7 +150,11 @@ func TestWatchSummaryCompletionAndLegacyParity(t *testing.T) {
 		if !slices.Equal(trace, legacyTrace) || !slices.Equal(facts, legacyRecords) {
 			t.Fatalf("ADB traces or records changed\nlegacy %v %v\nnew %v %v", legacyTrace, legacyRecords, trace, facts)
 		}
-		for _, want := range []string{path, "schema 2, status complete", "cause unknown", "instance association unproven", "droidsleuth investigate --tui --incident L"} {
+		handoff := "droidsleuth investigate --tui --incident L"
+		if tc.command == "capture" {
+			handoff = "droidsleuth open " + shellRecordingPath(path)
+		}
+		for _, want := range []string{path, "schema 2, status complete", "cause unknown", "instance association unproven", handoff} {
 			if !strings.Contains(out.String(), want) {
 				t.Errorf("missing %q in %q", want, out.String())
 			}
@@ -159,33 +170,68 @@ type watchWriteFunc func([]byte) (int, error)
 func (w watchWriteFunc) Write(p []byte) (int, error) { return w(p) }
 
 func TestWatchSummaryInterruptReadinessAfterCommittedSnapshot(t *testing.T) {
-	root := watchFixture(t)
-	t.Setenv("WATCH_FIXTURE_FIRST_GAP", "1")
-	path := filepath.Join(root, "interrupt.db")
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	var out bytes.Buffer
-	ready := 0
-	diagnostic := watchWriteFunc(func(p []byte) (int, error) {
-		if bytes.Contains(p, []byte("Capture ready")) {
-			ready++
-			meta, records := watchRecords(t, path)
-			if out.Len() != 0 || meta.Status != "recording" || records[0].Kind != "gap" || records[0].Source != "" {
-				t.Fatal("readiness did not follow a failed first poll while the capture was active")
+	var watchFacts []string
+	for _, command := range []string{"watch", "capture"} {
+		t.Run(command, func(t *testing.T) {
+			root := watchFixture(t)
+			t.Setenv("WATCH_FIXTURE_FIRST_GAP", "1")
+			t.Setenv("XDG_STATE_HOME", root)
+			path := filepath.Join(root, "interrupt.db")
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			var out bytes.Buffer
+			ready := 0
+			diagnostic := watchWriteFunc(func(p []byte) (int, error) {
+				if bytes.Contains(p, []byte("Capture ready")) {
+					ready++
+					if command == "capture" {
+						recordings, err := filepath.Glob(filepath.Join(root, "droidsleuth", "*.db"))
+						if err != nil || len(recordings) != 1 {
+							t.Fatalf("expected one managed recording, got %v, %v", recordings, err)
+						}
+						path = recordings[0]
+					}
+					meta, records := watchRecords(t, path)
+					if out.Len() != 0 || meta.Status != "recording" || records[0].Kind != "gap" || records[0].Source != "" {
+						t.Fatal("readiness did not follow a failed first poll while the capture was active")
+					}
+					snapshot := records[len(records)-1].Snapshot
+					if snapshot == nil || len(snapshot.Processes) != 0 {
+						t.Fatal("readiness was sent before the empty snapshot committed")
+					}
+					cancel()
+				}
+				return len(p), nil
+			})
+			args := []string{"capture", "com.example.app"}
+			if command == "watch" {
+				args = []string{"watch", "--summary", "--out", path, "com.example.app"}
 			}
-			snapshot := records[len(records)-1].Snapshot
-			if snapshot == nil || len(snapshot.Processes) != 0 {
-				t.Fatal("readiness was sent before the empty snapshot committed")
+			if err := run(ctx, args, &out, diagnostic); err != nil {
+				t.Fatal(err)
 			}
-			cancel()
-		}
-		return len(p), nil
-	})
-	if err := run(ctx, []string{"watch", "--summary", "--out", path, "com.example.app"}, &out, diagnostic); err != nil {
-		t.Fatal(err)
-	}
-	if ready != 1 || !strings.Contains(out.String(), "status interrupted") {
-		t.Fatalf("interrupted handoff failed: ready=%d, summary=%q", ready, out.String())
+			if command == "capture" && !strings.Contains(out.String(), "droidsleuth open "+shellRecordingPath(path)) {
+				t.Fatalf("interrupted capture did not hand off the original recording: %q", out.String())
+			}
+			_, committed := watchRecords(t, path)
+			var facts []string
+			for _, r := range committed {
+				if r.Source != "" {
+					continue
+				}
+				r.Sequence, r.StartElapsedNS, r.EndElapsedNS = 0, 0, 0
+				r.StartedUTC, r.EndedUTC = time.Time{}, time.Time{}
+				facts = append(facts, recordJSON(t, r))
+			}
+			if command == "watch" {
+				watchFacts = facts
+			} else if !slices.Equal(watchFacts, facts) {
+				t.Fatalf("interrupted lifecycle observations differ: %v vs %v", watchFacts, facts)
+			}
+			if ready != 1 || !strings.Contains(out.String(), "status interrupted") {
+				t.Fatalf("interrupted handoff failed: ready=%d, summary=%q", ready, out.String())
+			}
+		})
 	}
 }
 
@@ -293,10 +339,10 @@ func TestWatchSummaryOffline(t *testing.T) {
 			writeSummaryFixture(t, path, schema, rows)
 			before := watchHash(t, path)
 			var first, second bytes.Buffer
-			if err := printWatchSummary(ctx, &first, path, time.Second); err != nil {
+			if err := printWatchSummary(ctx, &first, path, time.Second, false); err != nil {
 				t.Fatal(err)
 			}
-			if err := printWatchSummary(ctx, &second, path, time.Second); err != nil || first.String() != second.String() {
+			if err := printWatchSummary(ctx, &second, path, time.Second, false); err != nil || first.String() != second.String() {
 				t.Fatalf("nondeterministic summary: %v", err)
 			}
 			summary := first.String()
@@ -328,13 +374,13 @@ func TestWatchSummaryOffline(t *testing.T) {
 			if !strings.Contains(summary, "investigate --tui --incident "+ids[0]+" "+shellRecordingPath(path)) || watchHash(t, path) != before {
 				t.Fatalf("handoff did not use the original recording unchanged: %q", summary)
 			}
-			if err := printWatchSummary(ctx, io.Discard, path, 0); !errors.Is(err, context.DeadlineExceeded) {
+			if err := printWatchSummary(ctx, io.Discard, path, 0, false); !errors.Is(err, context.DeadlineExceeded) {
 				t.Fatalf("expired summary deadline ignored: %v", err)
 			}
 			watchExecSQL(t, path, "UPDATE observations SET payload='{' WHERE sequence=1")
 			broken := watchHash(t, path)
 			first.Reset()
-			if err := printWatchSummary(ctx, &first, path, time.Second); err == nil || first.Len() != 0 || watchHash(t, path) != broken {
+			if err := printWatchSummary(ctx, &first, path, time.Second, false); err == nil || first.Len() != 0 || watchHash(t, path) != broken {
 				t.Fatalf("malformed recording yielded output or changed: %q, %v", first.String(), err)
 			}
 		})
@@ -351,7 +397,7 @@ func TestWatchSummaryEmptyAndCappedIndexes(t *testing.T) {
 			}
 			writeSummaryFixture(t, path, 2, rows)
 			var out bytes.Buffer
-			if err := printWatchSummary(context.Background(), &out, path, watchSummaryTimeout); err != nil {
+			if err := printWatchSummary(context.Background(), &out, path, watchSummaryTimeout, false); err != nil {
 				t.Fatal(err)
 			}
 			s := out.String()

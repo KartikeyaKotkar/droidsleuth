@@ -30,7 +30,7 @@ func announceCaptureReady(diagnostic io.Writer) func(session.Record) error {
 	}
 }
 
-func printWatchSummary(ctx context.Context, out io.Writer, path string, timeout time.Duration) error {
+func printWatchSummary(ctx context.Context, out io.Writer, path string, timeout time.Duration, openHandoff bool) error {
 	// Capture cancellation is a normal way to finish a recording. Give the
 	// offline scan its own deadline after the writer and collectors exit.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
@@ -71,6 +71,10 @@ func printWatchSummary(ctx context.Context, out io.Writer, path string, timeout 
 		p.line("Incident index capped at 4096 entries. Later anchors may be omitted.")
 	}
 	p.line("Capture can miss events. Review stored observations and coverage with replay.")
+	if openHandoff {
+		p.line("  droidsleuth open %s", arg)
+		return p.err
+	}
 	p.line("  droidsleuth investigate --tui%s %s", incident, arg)
 	p.line("  droidsleuth investigate --timeline%s %s", incident, arg)
 	p.line("  droidsleuth replay %s", arg)

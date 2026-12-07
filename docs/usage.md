@@ -6,10 +6,10 @@ commands below use an installed `droidsleuth` binary on PATH.
 ## Choose a device and package
 
 `droidsleuth devices` lists ADB targets and their states. If multiple devices
-are attached, pass `--device SERIAL` to `watch` or `collect-history`. Both commands
-default to the current Android user. Use `--user ID` to select another installed
-copy of the package. For a debug build or product flavor, use the application ID
-of the installed variant. Flags precede positional arguments.
+are attached, pass `--device SERIAL` to `capture`, `watch` or `collect-history`.
+These commands default to the current Android user. Use `--user ID` to select
+another installed copy of the package. For a debug build or product flavor,
+use the application ID of the installed variant. Flags precede positional arguments.
 
 ## Post-exit collection
 
@@ -26,6 +26,10 @@ occurrence instant remains unknown. The zone sampled at retrieval may differ
 from the zone at the incident.
 
 ## Live recording
+
+`capture PACKAGE` records with summary output and prints a copyable
+`open FILE` command for the finalized recording. Use `--out FILE` to choose a
+specific path. It accepts the same capture options as `watch`.
 
 `watch --summary` prints readiness after the first committed successful
 snapshot. A successful snapshot can show the process absent. Stop with
@@ -69,6 +73,7 @@ association.
 ## Offline investigation
 
 ```text
+droidsleuth open FILE
 droidsleuth investigate --tui FILE
 droidsleuth investigate --timeline --incident ID --before 15s --after 30s FILE
 droidsleuth investigate --timeline --json --last

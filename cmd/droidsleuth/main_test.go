@@ -28,6 +28,8 @@ func TestCommandHelp(t *testing.T) {
 		{[]string{"devices", "--help"}, "devices"},
 		{[]string{"collect-history", "--help"}, "-out"},
 		{[]string{"watch", "-h"}, "-summary"},
+		{[]string{"capture", "--help"}, "-summary"},
+		{[]string{"open", "--help"}, "open FILE"},
 		{[]string{"replay", "--help"}, "-json"},
 		{[]string{"investigate", "--help"}, "-timeline"},
 	} {
@@ -40,6 +42,25 @@ func TestCommandHelp(t *testing.T) {
 				t.Fatalf("help: %v, output %q", err, output)
 			}
 		})
+	}
+}
+
+func TestOpenArgumentsAndRedirectedOutput(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "usage: droidsleuth open FILE"},
+		{[]string{"one.db", "two.db"}, "usage: droidsleuth open FILE"},
+		{[]string{"--last"}, "flag provided but not defined"},
+		{[]string{"recording.db"}, "open requires terminal input and output; use investigate --timeline FILE"},
+	} {
+		var out, diagnostic bytes.Buffer
+		err := run(context.Background(), append([]string{"open"}, tc.args...), &out, &diagnostic)
+		if err == nil || !strings.Contains(err.Error(), tc.want) || out.Len() != 0 {
+			t.Errorf("open %v returned %v and stdout %q", tc.args, err, &out)
+		}
 	}
 }
 
